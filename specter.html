@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Specter Swap: Hardcore</title>
+    <style>
+        body { background: #0a0a0a; color: white; font-family: 'Courier New', Courier, monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; overflow: hidden; }
+        canvas { background: #050505; border: 4px solid #333; box-shadow: 0 0 30px rgba(0,0,0,1); }
+        #ui { margin-top: 15px; text-align: center; }
+        .spirit-mode { border-color: #00f2ff; box-shadow: 0 0 30px rgba(0, 242, 255, 0.4); }
+        .physical-mode { border-color: #ff4e00; box-shadow: 0 0 30px rgba(255, 78, 0, 0.4); }
+        #dim-label { font-size: 28px; font-weight: bold; margin-bottom: 10px; letter-spacing: 2px; }
+        .controls { color: #666; font-size: 0.8rem; text-transform: uppercase; }
+        #msg { font-size: 1.5rem; font-weight: bold; height: 40px; text-shadow: 2px 2px #000; }
+        .btn { padding: 10px 25px; background: #fff; color: #000; border: none; cursor: pointer; font-weight: bold; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="dim-label"><span id="mode-text" style="color: #ff4e00;">PHYSICAL REALITY</span></div>
+    <canvas id="gameCanvas" width="1000" height="450"></canvas>
+    
+    <div id="ui">
+        <div id="msg">PHASE THROUGH THE VOID</div>
+        <p class="controls">ARROWS: Move & Jump | SHIFT / S: Dimension Swap</p>
+        <button id="retryBtn" class="btn" style="display:none;">RESTART ATTEMPT</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const modeText = document.getElementById('mode-text');
+    const retryBtn = document.getElementById('retryBtn');
+    const msgDisplay = document.getElementById('msg');
+
+    let isSpiritMode = false;
+    let gameActive = true;
+    const gravity = 0.55;
+    const keys = {};
+
+    const player = {
+        x: 40, y: 300, w: 32, h: 32,
+        vx: 0, vy: 0,
+        speed: 5.5, jumpPower: -13,
+        grounded: false
+    };
+
+    // Level Design
+    // type: 0 = Physical Platform (disappears in Spirit)
+    // type: 1 = Spirit Wall (Solid in Physical, Passable in Spirit)
+    // type: 2 = Win Portal
+    // type: 3 = Spirit Platform (Only exists in Spirit Mode)
+    const world = [
+        { x: 0, y: 400, w: 150, h: 50, type: 0 },   // Start
+        { x: 220, y: 330, w: 120, h: 20, type: 0 }, // Jump 1
+        { x: 340, y: 150, w: 25, h: 300, type: 1 }, // Giant Wall (Must phase)
+        { x: 450, y: 330, w: 100, h: 20, type: 0 }, // Jump 2
+        { x: 600, y: 250, w: 80, h: 20, type: 3 },  // SPIRIT ONLY PLATFORM
+        { x: 750, y: 330, w: 100, h: 20, type: 0 }, // Jump 3
+        { x: 880, y: 150, w: 25, h: 300, type: 1 }, // Final Wall
+        { x: 940, y: 400, w: 60, h: 50, type: 0 },  // End base
+        { x: 955, y: 350, w: 30, h: 50, type: 2 }   // Goal
+    ];
+
+    function update() {
+        if (!gameActive) return;
+
+        if (keys['ArrowLeft']) player.vx = -player.speed;
+        else if (keys['ArrowRight']) player.vx = player.speed;
+        else player.vx *= 0.8; 
+
+        if ((keys['ArrowUp'] || keys[' ']) && player.grounded) {
+            player.vy = player.jumpPower;
+            player.grounded = false;
+        }
+
+        player.vy += gravity;
+        player.x += player.vx;
+        player.y += player.vy;
+        player.grounded = false;
+
+        world.forEach(obj => {
+            let isSolid = false;
+            if (obj.type === 0 && !isSpiritMode) isSolid = true; 
+            if (obj.type === 1 && !isSpiritMode) isSolid = true; 
+            if (obj.type === 3 && isSpiritMode) isSolid = true;  
+
+            if (isSolid) {
+                if (player.x < obj.x + obj.w && player.x + player.w > obj.x &&
+                    player.y < obj.y + obj.h && player.y + player.h > obj.y) {
+                    
+                    if (player.vy > 0 && player.y + player.h - player.vy <= obj.y) {
+                        player.y = obj.y - player.h;
+                        player.vy = 0;
+                        player.grounded = true;
+                    } else {
+                        player.x -= player.vx;
+                    }
+                }
+            }
+
+            if (obj.type === 2 && checkCollision(player, obj)) victory();
+        });
+
+        if (player.y > canvas.height) gameOver();
+
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    function checkCollision(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function draw() {
+        ctx.fillStyle = isSpiritMode ? '#050505' : '#0a0a0a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        world.forEach(obj => {
+            if (obj.type === 0) {
+                ctx.fillStyle = isSpiritMode ? '#1a1a1a' : '#ff4e00';
+            } else if (obj.type === 1) {
+                ctx.fillStyle = isSpiritMode ? 'rgba(0, 242, 255, 0.1)' : '#fff';
+            } else if (obj.type === 3) {
+                ctx.fillStyle = isSpiritMode ? '#00f2ff' : '#1a1a1a';
+            } else if (obj.type === 2) {
+                ctx.fillStyle = '#00ff00';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#00ff00';
+            }
+            ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+            ctx.shadowBlur = 0;
+        });
+
+        // DRAW PLAYER
+        const pColor = isSpiritMode ? '#00f2ff' : '#ff4e00';
+        ctx.fillStyle = pColor;
+        ctx.fillRect(player.x, player.y, player.w, player.h);
+
+        // DRAW FACE
+        ctx.fillStyle = '#000';
+        // Eyes
+        let eyeSize = 4;
+        let eyeOffset = player.vy < 0 ? -2 : 0; // Look up when jumping
+        if (!player.grounded && player.vy > 1) eyeSize = 6; // Wide eyes falling
+        
+        ctx.fillRect(player.x + 6, player.y + 8 + eyeOffset, eyeSize, eyeSize);
+        ctx.fillRect(player.x + 20, player.y + 8 + eyeOffset, eyeSize, eyeSize);
+        
+        // Mouth
+        ctx.beginPath();
+        if (!player.grounded) {
+            ctx.arc(player.x + 16, player.y + 22, 5, 0, Math.PI, false); // "O" mouth
+        } else {
+            ctx.fillRect(player.x + 10, player.y + 22, 12, 2); // Flat mouth
+        }
+        ctx.stroke();
+    }
+
+    function toggleDimension() {
+        isSpiritMode = !isSpiritMode;
+        modeText.innerText = isSpiritMode ? "SPIRIT ECHO" : "PHYSICAL REALITY";
+        modeText.style.color = isSpiritMode ? "#00f2ff" : "#ff4e00";
+        canvas.className = isSpiritMode ? "spirit-mode" : "physical-mode";
+        msgDisplay.innerText = isSpiritMode ? "THE WORLD IS HOLLOW" : "THE WORLD IS SOLID";
+    }
+
+    function gameOver() {
+        gameActive = false;
+        msgDisplay.innerText = "LOST TO THE ETHER";
+        msgDisplay.style.color = "#ff0000";
+        retryBtn.style.display = "inline-block";
+    }
+
+    function victory() {
+        gameActive = false;
+        msgDisplay.innerText = "DIMENSIONAL MASTER";
+        msgDisplay.style.color = "#00ff00";
+        retryBtn.style.display = "inline-block";
+    }
+
+    window.addEventListener('keydown', e => {
+        keys[e.key] = true;
+        if (e.key.toLowerCase() === 's' || e.key === 'Shift') toggleDimension();
+    });
+    window.addEventListener('keyup', e => keys[e.key] = false);
+    retryBtn.addEventListener('click', () => location.reload());
+
+    update();
+</script>
+</body>
+</html>
